@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 /* ---------- helpers ---------- */
 const formatNumber = (value) => {
@@ -11,34 +11,127 @@ const parseNumber = (value) => {
   return Number(value.replace(/,/g, ""));
 };
 
+const initialBaa = {
+  tataCapital: { qty: 46, price: 0, basePrice: 326 },
+  SBIFunds: { qty: 26, price: 0, basePrice: 574 },
+  Dhoot: { qty: 17, price: 0, basePrice: 574 },
+  LeapIndia: { qty: 94, price: 0, basePrice: 574 },
+  MVElectric: { qty: 34, price: 0, basePrice: 574 },
+};
+
+const initialMasa = {
+  orkla: { qty: 20, price: 0, basePrice: 730 },
+};
+
+const initialDada = {
+  tataCapital: { qty: 46, price: 0, basePrice: 326 },
+  truAlt: { qty: 30, price: 0, basePrice: 496 },
+  vikramSolar: { qty: 45, price: 0, basePrice: 332 },
+  LaserPower: { qty: 70, price: 0, basePrice: 214 },
+  MilkyMist: { qty: 107, price: 0, basePrice: 140 },
+  Shiprocket: { qty: 154, price: 0, basePrice: 131 },
+};
+
+const getInitialState = (key, defaultValue) => {
+  try {
+    const stored = localStorage.getItem(key);
+    if (stored !== null) {
+      return JSON.parse(stored);
+    } else {
+      localStorage.setItem(key, JSON.stringify(defaultValue));
+      return defaultValue;
+    }
+  } catch (e) {
+    console.error(`Error reading ${key} from localStorage`, e);
+    return defaultValue;
+  }
+};
+
 /* ---------- component ---------- */
 export default function NetWorthCalculator() {
   const [values, setValues] = useState({
-    currentStockValues: 85645,
-    currentBankBalance: 112195,
-    currentMFBalance: 6504,
-    currentDematBalance: 1389,
-    rokada: 3050,
-    pendingBalance: 16000,
+    currentStockValues: 0,
+    currentBankBalance: 0,
+    currentMFBalance: 0,
+    currentDematBalance: 0,
+    rokada: 4000,
+    pendingBalance: 0,
     momMoneyDeduction: 50000,
-    donateMoneyDeduction: 3100,
-    papaMoneyDeduction: 134981,
-    possibleAddition: 15319,
+    donateMoneyDeduction: 3200,
+    papaMoneyDeduction: 0,
+    possibleAddition: 0,
   });
 
-  const [baa, setBaa] = useState({
-    tataCapital: { qty: 46, price: 358 },
+  const [baa, setBaa] = useState(() => getInitialState("baa", initialBaa));
+  const [masa, setMasa] = useState(() => getInitialState("masa", initialMasa));
+  const [dada, setDada] = useState(() => getInitialState("dada", initialDada));
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("baa", JSON.stringify(baa));
+    } catch (e) {
+      console.error("Error saving baa to localStorage", e);
+    }
+  }, [baa]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("masa", JSON.stringify(masa));
+    } catch (e) {
+      console.error("Error saving masa to localStorage", e);
+    }
+  }, [masa]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("dada", JSON.stringify(dada));
+    } catch (e) {
+      console.error("Error saving dada to localStorage", e);
+    }
+  }, [dada]);
+
+  /* ---------- modal state & handlers ---------- */
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [newStock, setNewStock] = useState({
+    account: "baa",
+    name: "",
+    qty: "",
+    basePrice: "",
   });
 
-  const [masa, setMasa] = useState({
-    orkla: { qty: 20, price: 591 },
-  });
+  const handleOpenModal = (account = "baa") => {
+    setNewStock({ account, name: "", qty: "", basePrice: "" });
+    setIsModalOpen(true);
+  };
 
-  const [dada, setDada] = useState({
-    tataCapital: { qty: 46, price: 358 },
-    truAlt: { qty: 30, price: 352 },
-    vikramSolar: { qty: 45, price: 214 },
-  });
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+  };
+
+  const handleAddStockSubmit = (e) => {
+    e.preventDefault();
+    if (!newStock.name.trim()) return;
+    const qtyNum = parseNumber(String(newStock.qty));
+    const basePriceNum = parseNumber(String(newStock.basePrice));
+
+    const stockObj = {
+      qty: qtyNum,
+      price: basePriceNum,
+      basePrice: basePriceNum,
+    };
+
+    const stockKey = newStock.name.trim();
+
+    if (newStock.account === "baa") {
+      setBaa((prev) => ({ ...prev, [stockKey]: stockObj }));
+    } else if (newStock.account === "masa") {
+      setMasa((prev) => ({ ...prev, [stockKey]: stockObj }));
+    } else if (newStock.account === "dada") {
+      setDada((prev) => ({ ...prev, [stockKey]: stockObj }));
+    }
+
+    setIsModalOpen(false);
+  };
 
   /* ---------- handlers ---------- */
   const handleChange = (e) => {
@@ -50,7 +143,17 @@ export default function NetWorthCalculator() {
   };
 
   const calcGroupTotal = (group) =>
-    Object.values(group).reduce((sum, s) => sum + s.qty * s.price, 0);
+    Object.values(group).reduce((sum, s) => {
+      const basePrice = s.basePrice ?? s.price;
+      const baseAmount = s.qty * basePrice;
+      const currentAmount = s.qty * s.price;
+      const profit = currentAmount - baseAmount;
+      if (profit > 0) {
+        const remainingProfit = profit * 0.7; // 30% profit deduction
+        return sum + baseAmount + remainingProfit;
+      }
+      return sum + currentAmount;
+    }, 0);
 
   /* ---------- calculations ---------- */
   const totalDeduction =
@@ -73,9 +176,18 @@ export default function NetWorthCalculator() {
   const possibleTotal = currentTotal + values.possibleAddition;
 
   /* ---------- UI helpers ---------- */
-  const renderStockGroup = (title, group, setGroup) => (
+  const renderStockGroup = (title, accountKey, group, setGroup) => (
     <div className="bg-white rounded-2xl shadow p-4 space-y-3">
-      <h3 className="font-semibold text-lg">{title}</h3>
+      <div className="flex justify-between items-center">
+        <h3 className="font-semibold text-lg">{title}</h3>
+        <button
+          type="button"
+          onClick={() => handleOpenModal(accountKey)}
+          className="text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 font-medium px-3 py-1.5 rounded-lg transition cursor-pointer"
+        >
+          + Add Stock
+        </button>
+      </div>
 
       {Object.entries(group).map(([key, val]) => (
         <div key={key} className="grid grid-cols-3 gap-2 items-center">
@@ -110,6 +222,12 @@ export default function NetWorthCalculator() {
   );
 
   /* ---------- render ---------- */
+  const accountNames = {
+    baa: "Baa Holdings",
+    masa: "Masa Holdings",
+    dada: "Dada Holdings",
+  };
+
   return (
     <div className="min-h-screen bg-slate-100 p-4 max-w-3xl mx-auto">
       <h1 className="text-2xl font-bold mb-6 text-center">
@@ -138,9 +256,9 @@ export default function NetWorthCalculator() {
           )}
         </div>
 
-        {renderStockGroup("Baa Holdings", baa, setBaa)}
-        {renderStockGroup("Masa Holdings", masa, setMasa)}
-        {renderStockGroup("Dada Holdings", dada, setDada)}
+        {renderStockGroup("Baa Holdings", "baa", baa, setBaa)}
+        {renderStockGroup("Masa Holdings", "masa", masa, setMasa)}
+        {renderStockGroup("Dada Holdings", "dada", dada, setDada)}
 
         {/* possible addition */}
         <div className="bg-white rounded-2xl shadow p-4">
@@ -169,6 +287,94 @@ export default function NetWorthCalculator() {
           </p>
         </div>
       </div>
+
+      {/* Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md space-y-4">
+            <div className="flex justify-between items-center border-b pb-3">
+              <h2 className="text-xl font-bold text-gray-800">
+                Add Stock ({accountNames[newStock.account]})
+              </h2>
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                className="text-gray-400 hover:text-gray-600 text-2xl leading-none cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleAddStockSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  Stock Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Reliance"
+                  value={newStock.name}
+                  onChange={(e) =>
+                    setNewStock({ ...newStock, name: e.target.value })
+                  }
+                  className="input"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  Quantity
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  placeholder="e.g. 50"
+                  value={newStock.qty}
+                  onChange={(e) =>
+                    setNewStock({ ...newStock, qty: e.target.value })
+                  }
+                  className="input"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  Base Price (₹)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  placeholder="e.g. 350"
+                  value={newStock.basePrice}
+                  onChange={(e) =>
+                    setNewStock({ ...newStock, basePrice: e.target.value })
+                  }
+                  className="input"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handleCloseModal}
+                  className="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow transition cursor-pointer"
+                >
+                  Add Stock
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* input styling */}
       <style jsx>{`
