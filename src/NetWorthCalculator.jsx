@@ -32,6 +32,19 @@ const initialDada = {
   Shiprocket: { qty: 154, price: 0, basePrice: 131 },
 };
 
+const initialValues = {
+  currentStockValues: 0,
+  currentBankBalance: 0,
+  currentMFBalance: 0,
+  currentDematBalance: 0,
+  rokada: 4000,
+  pendingBalance: 0,
+  momMoneyDeduction: 50000,
+  donateMoneyDeduction: 3200,
+  papaMoneyDeduction: 0,
+  possibleAddition: 0,
+};
+
 const getInitialState = (key, defaultValue) => {
   try {
     const stored = localStorage.getItem(key);
@@ -49,17 +62,9 @@ const getInitialState = (key, defaultValue) => {
 
 /* ---------- component ---------- */
 export default function NetWorthCalculator() {
-  const [values, setValues] = useState({
-    currentStockValues: 0,
-    currentBankBalance: 0,
-    currentMFBalance: 0,
-    currentDematBalance: 0,
-    rokada: 4000,
-    pendingBalance: 0,
-    momMoneyDeduction: 50000,
-    donateMoneyDeduction: 3200,
-    papaMoneyDeduction: 0,
-    possibleAddition: 0,
+  const [values, setValues] = useState(() => {
+    const stored = getInitialState("netWorthValues", initialValues);
+    return { ...initialValues, ...stored };
   });
 
   const [baa, setBaa] = useState(() => getInitialState("baa", initialBaa));
@@ -67,27 +72,51 @@ export default function NetWorthCalculator() {
   const [dada, setDada] = useState(() => getInitialState("dada", initialDada));
 
   useEffect(() => {
-    try {
-      localStorage.setItem("baa", JSON.stringify(baa));
-    } catch (e) {
-      console.error("Error saving baa to localStorage", e);
-    }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem("netWorthValues", JSON.stringify(values));
+      } catch (e) {
+        console.error("Error saving netWorthValues to localStorage", e);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [values]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem("baa", JSON.stringify(baa));
+      } catch (e) {
+        console.error("Error saving baa to localStorage", e);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
   }, [baa]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem("masa", JSON.stringify(masa));
-    } catch (e) {
-      console.error("Error saving masa to localStorage", e);
-    }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem("masa", JSON.stringify(masa));
+      } catch (e) {
+        console.error("Error saving masa to localStorage", e);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
   }, [masa]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem("dada", JSON.stringify(dada));
-    } catch (e) {
-      console.error("Error saving dada to localStorage", e);
-    }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem("dada", JSON.stringify(dada));
+      } catch (e) {
+        console.error("Error saving dada to localStorage", e);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
   }, [dada]);
 
   /* ---------- modal state & handlers ---------- */
@@ -99,6 +128,13 @@ export default function NetWorthCalculator() {
     basePrice: "",
   });
 
+  const [deleteModal, setDeleteModal] = useState({
+    isOpen: false,
+    accountKey: "",
+    accountTitle: "",
+    stockKey: "",
+  });
+
   const handleOpenModal = (account = "baa") => {
     setNewStock({ account, name: "", qty: "", basePrice: "" });
     setIsModalOpen(true);
@@ -106,6 +142,48 @@ export default function NetWorthCalculator() {
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
+  };
+
+  const handleOpenDeleteModal = (accountKey, accountTitle, stockKey) => {
+    setDeleteModal({
+      isOpen: true,
+      accountKey,
+      accountTitle,
+      stockKey,
+    });
+  };
+
+  const handleCloseDeleteModal = () => {
+    setDeleteModal({
+      isOpen: false,
+      accountKey: "",
+      accountTitle: "",
+      stockKey: "",
+    });
+  };
+
+  const handleConfirmDelete = () => {
+    const { accountKey, stockKey } = deleteModal;
+    if (accountKey === "baa") {
+      setBaa((prev) => {
+        const next = { ...prev };
+        delete next[stockKey];
+        return next;
+      });
+    } else if (accountKey === "masa") {
+      setMasa((prev) => {
+        const next = { ...prev };
+        delete next[stockKey];
+        return next;
+      });
+    } else if (accountKey === "dada") {
+      setDada((prev) => {
+        const next = { ...prev };
+        delete next[stockKey];
+        return next;
+      });
+    }
+    handleCloseDeleteModal();
   };
 
   const handleAddStockSubmit = (e) => {
@@ -176,50 +254,106 @@ export default function NetWorthCalculator() {
   const possibleTotal = currentTotal + values.possibleAddition;
 
   /* ---------- UI helpers ---------- */
-  const renderStockGroup = (title, accountKey, group, setGroup) => (
-    <div className="bg-white rounded-2xl shadow p-4 space-y-3">
-      <div className="flex justify-between items-center">
-        <h3 className="font-semibold text-lg">{title}</h3>
-        <button
-          type="button"
-          onClick={() => handleOpenModal(accountKey)}
-          className="text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 font-medium px-3 py-1.5 rounded-lg transition cursor-pointer"
-        >
-          + Add Stock
-        </button>
-      </div>
+  const renderStockGroup = (title, accountKey, group, setGroup) => {
+    const stockEntries = Object.entries(group);
 
-      {Object.entries(group).map(([key, val]) => (
-        <div key={key} className="grid grid-cols-3 gap-2 items-center">
-          <span className="text-sm capitalize">{key}</span>
-
-          {/* quantity (fixed) */}
-          <input
-            type="number"
-            value={val.qty}
-            disabled
-            className="input bg-gray-100"
-          />
-
-          {/* price (editable + formatted) */}
-          <input
-            type="text"
-            value={formatNumber(val.price)}
-            onChange={(e) =>
-              setGroup({
-                ...group,
-                [key]: {
-                  ...val,
-                  price: parseNumber(e.target.value),
-                },
-              })
-            }
-            className="input"
-          />
+    return (
+      <div className="bg-white rounded-2xl shadow p-4 space-y-3">
+        <div className="flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <h3 className="font-semibold text-lg">{title}</h3>
+            <span className="text-xs bg-gray-100 text-gray-500 font-medium px-2 py-0.5 rounded-full">
+              {stockEntries.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleOpenModal(accountKey)}
+            className="text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 font-medium px-3 py-1.5 rounded-lg transition cursor-pointer"
+          >
+            + Add Stock
+          </button>
         </div>
-      ))}
-    </div>
-  );
+
+        {stockEntries.length > 0 && (
+          <div className="grid grid-cols-[minmax(0,1fr)_56px_84px_32px] sm:grid-cols-[minmax(0,1fr)_80px_120px_36px] gap-2 text-xs font-semibold text-gray-400 px-1">
+            <span>Stock</span>
+            <span className="text-center">Qty</span>
+            <span className="text-right">Price (₹)</span>
+            <span></span>
+          </div>
+        )}
+
+        {stockEntries.length === 0 ? (
+          <p className="text-sm text-gray-400 italic py-2 text-center">
+            No stocks added yet.
+          </p>
+        ) : (
+          stockEntries.map(([key, val]) => (
+            <div
+              key={key}
+              className="grid grid-cols-[minmax(0,1fr)_56px_84px_32px] sm:grid-cols-[minmax(0,1fr)_80px_120px_36px] gap-2 items-center"
+            >
+              <span
+                className="text-sm font-medium text-gray-700 capitalize truncate"
+                title={key}
+              >
+                {key}
+              </span>
+
+              {/* quantity (fixed) */}
+              <input
+                type="number"
+                value={val.qty}
+                disabled
+                className="input bg-gray-100 text-center text-sm"
+              />
+
+              {/* price (editable + formatted) */}
+              <input
+                type="text"
+                value={formatNumber(val.price)}
+                onChange={(e) =>
+                  setGroup({
+                    ...group,
+                    [key]: {
+                      ...val,
+                      price: parseNumber(e.target.value),
+                    },
+                  })
+                }
+                className="input text-right text-sm"
+              />
+
+              {/* remove button */}
+              <button
+                type="button"
+                onClick={() => handleOpenDeleteModal(accountKey, title, key)}
+                className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer flex items-center justify-center"
+                title={`Remove ${key}`}
+                aria-label={`Remove ${key}`}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="w-4 h-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                  />
+                </svg>
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    );
+  };
 
   /* ---------- render ---------- */
   const accountNames = {
@@ -288,7 +422,7 @@ export default function NetWorthCalculator() {
         </div>
       </div>
 
-      {/* Modal */}
+      {/* Add Stock Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md space-y-4">
@@ -372,6 +506,72 @@ export default function NetWorthCalculator() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteModal.isOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0 text-red-600">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="w-5 h-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                  />
+                </svg>
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-bold text-lg text-gray-800">
+                  Remove Stock
+                </h3>
+                <p className="text-xs text-gray-500">
+                  {deleteModal.accountTitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseDeleteModal}
+                className="text-gray-400 hover:text-gray-600 text-2xl leading-none cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+
+            <p className="text-sm text-gray-600">
+              Are you sure you want to remove{" "}
+              <span className="font-semibold text-gray-900 capitalize">
+                {deleteModal.stockKey}
+              </span>
+              ? This action will remove it from your portfolio calculations.
+            </p>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handleCloseDeleteModal}
+                className="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-700 text-white shadow transition cursor-pointer"
+              >
+                Remove
+              </button>
+            </div>
           </div>
         </div>
       )}
